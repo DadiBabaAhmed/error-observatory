@@ -22,6 +22,7 @@ services:
       - admin-api
       - grafana
       - alloy
+      - app
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:2019/config/ || exit 1"]
       interval: 10s
@@ -143,6 +144,7 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
       - pg-logs:/var/log/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     command:
       - postgres
       - -c
@@ -159,6 +161,8 @@ services:
       - log_min_messages=warning
       - -c
       - log_min_error_statement=error
+      - -c
+      - log_timezone=UTC
     environment:
       - POSTGRES_DB=appdb
       - POSTGRES_USER=app
@@ -172,17 +176,38 @@ services:
       timeout: 3s
       retries: 10
 
-  # App (general project): PLACEHOLDER, off by default (compose profile "app").
-  # Replace image/build with the general project's, keep the app-logs mount and
-  # point its JSON logger at /var/log/app/app.json and stderr at stderr.log.
+  # One-shot: make the app log volume writable by the app's user (node, uid 1000).
+  # Same silent failure as pg-logs otherwise: the API would refuse to start.
+  app-logs-init:
+    image: busybox:1.36
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 1000:1000 /var/log/app && chmod 755 /var/log/app"]
+    volumes:
+      - app-logs:/var/log/app
+    restart: "no"
+
+  # App (general project, instrumented by P2): API + built frontend, served by
+  # Caddy under /app/. Writes Contract A lines to app.json and its own
+  # stdout/stderr to stderr.log (backend/docker-entrypoint.sh).
   app:
-    profiles: ["app"]
-    image: node:20-alpine
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    init: true
     volumes:
       - app-logs:/var/log/app
     environment:
       - DATABASE_URL=postgres://app:${APP_DB_PASSWORD}@db:5432/appdb
+      - LOG_FILE=/var/log/app/app.json
+      - LOG_COMPONENT=api
+      - REQUEST_TIMEOUT_MS=${REQUEST_TIMEOUT_MS:-5000}
+      - UPSTREAM_TIMEOUT_MS=${UPSTREAM_TIMEOUT_MS:-3000}
+      # Fault injection for the demo (P2-07). Set to false on a real deployment.
+      - ENABLE_DEBUG_ROUTES=${ENABLE_DEBUG_ROUTES:-true}
     depends_on:
+      app-logs-init:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
 

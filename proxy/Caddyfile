@@ -22,6 +22,15 @@
 		reverse_proxy alloy:12347
 	}
 
+	# General project (P2): frontend + API + /debug fault injection.
+	# The prefix is stripped, so the app itself serves /, /api/*, /debug/*.
+	@app path /app /app/*
+	handle @app {
+		redir /app /app/ 308
+		uri strip_prefix /app
+		reverse_proxy app:3000
+	}
+
 	handle {
 		reverse_proxy admin-api:8080
 	}
