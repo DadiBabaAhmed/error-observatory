@@ -1,0 +1,198 @@
+name: error-observatory
+
+# Only the reverse proxy publishes ports (plan section 1). Dev-only loopback
+# ports live in docker-compose.override.yml, which `docker compose` loads
+# automatically.
+
+services:
+  # Reverse proxy: single public entry point (:80/:443) and web-server log source
+  proxy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - SITE_ADDRESS=${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-logs:/var/log/caddy
+      - caddy-data:/data
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - admin-api
+      - grafana
+      - alloy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:2019/config/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Admin API + admin UI (placeholder image until P3 replaces ./admin-api)
+  admin-api:
+    build: ./admin-api
+    restart: unless-stopped
+    environment:
+      - ADMIN_USER=${ADMIN_USER}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - OBS_DB_URL=postgres://obs:${OBS_DB_PASSWORD}@obs-db:5432/obs
+      - LOKI_URL=http://loki:3100
+    depends_on:
+      obs-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Observability store: separate Postgres so it survives an app DB failure.
+  # P3 drops 001_schema.sql into obs-db/init/; it runs on first boot.
+  obs-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    volumes:
+      - obs-data:/var/lib/postgresql/data
+      - ./obs-db/init:/docker-entrypoint-initdb.d:ro
+    environment:
+      - POSTGRES_DB=obs
+      - POSTGRES_USER=obs
+      - POSTGRES_PASSWORD=${OBS_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U obs -d obs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Loki: transport + raw log store, 7-day retention
+  loki:
+    image: grafana/loki:3.3.2
+    restart: unless-stopped
+    volumes:
+      - loki-data:/loki
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3100/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  # Alloy: tails app/stderr/pg/caddy logs, receives Faro, pushes to Loki.
+  # Runs as root: Postgres/Caddy log files are written by other users.
+  alloy:
+    image: grafana/alloy:v1.5.1
+    restart: unless-stopped
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      - DEMO_ORIGIN=${DEMO_ORIGIN:-http://localhost}
+    volumes:
+      - app-logs:/var/log/app:ro
+      - pg-logs:/var/log/postgresql:ro
+      - caddy-logs:/var/log/caddy:ro
+      - alloy-data:/var/lib/alloy/data
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on:
+      - loki
+
+  # Grafana: dashboards over Loki + obs-db, served under /grafana/
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - OBS_DB_PASSWORD=${OBS_DB_PASSWORD}
+    depends_on:
+      - loki
+      - obs-db
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/grafana/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  # One-shot: make the Postgres log volume writable by the postgres user (uid 999).
+  # Without it the collector fails silently and no .json file ever appears.
+  pg-logs-init:
+    image: busybox:1.36
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 999:999 /var/log/postgresql && chmod 755 /var/log/postgresql"]
+    volumes:
+      - pg-logs:/var/log/postgresql
+    restart: "no"
+
+  # App database (from the general project): jsonlog for DB and SQL errors
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - pg-logs:/var/log/postgresql
+    command:
+      - postgres
+      - -c
+      - logging_collector=on
+      - -c
+      - log_destination=jsonlog
+      - -c
+      - log_directory=/var/log/postgresql
+      - -c
+      - log_filename=pg-%Y-%m-%d.log
+      - -c
+      - log_file_mode=0644
+      - -c
+      - log_min_messages=warning
+      - -c
+      - log_min_error_statement=error
+    environment:
+      - POSTGRES_DB=appdb
+      - POSTGRES_USER=app
+      - POSTGRES_PASSWORD=${APP_DB_PASSWORD}
+    depends_on:
+      pg-logs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d appdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # App (general project): PLACEHOLDER, off by default (compose profile "app").
+  # Replace image/build with the general project's, keep the app-logs mount and
+  # point its JSON logger at /var/log/app/app.json and stderr at stderr.log.
+  app:
+    profiles: ["app"]
+    image: node:20-alpine
+    volumes:
+      - app-logs:/var/log/app
+    environment:
+      - DATABASE_URL=postgres://app:${APP_DB_PASSWORD}@db:5432/appdb
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  obs-data:
+  loki-data:
+  grafana-data:
+  pg-data:
+  pg-logs:
+  app-logs:
+  caddy-logs:
+  caddy-data:
+  alloy-data:
