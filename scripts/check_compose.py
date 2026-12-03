@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_SERVICES = {"proxy", "admin-api", "obs-db", "loki", "alloy", "grafana", "db"}
-OPTIONAL_SERVICES = {"app", "pg-logs-init"}  # app = profile, pg-logs-init = one-shot helper
+EXPECTED_SERVICES = {"proxy", "admin-api", "obs-db", "loki", "alloy", "grafana", "db", "app"}
+OPTIONAL_SERVICES = {"pg-logs-init", "app-logs-init"}  # one-shot volume permission helpers
 EXPECTED_VOLUMES = {"obs-data", "loki-data", "grafana-data", "pg-data", "pg-logs",
                     "app-logs", "caddy-logs"}
 PUBLIC_PORT_SERVICES = {"proxy"}
@@ -128,6 +128,25 @@ def main():
             fail(f"db command is missing {flag}")
     if "pg-logs-init" not in services.get("db", {}).get("depends_on", {}):
         fail("db does not wait for pg-logs-init (volume permissions)")
+    if "log_timezone=UTC" not in pg_cmd:
+        fail("db command should set log_timezone=UTC (ingestor parses the timestamp)")
+    if not any(v["type"] == "bind" and v["target"] == "/docker-entrypoint-initdb.d"
+               for v in services.get("db", {}).get("volumes", [])):
+        fail("db does not mount db/init (the app schema is never created)")
+
+    # 8. general project (P2) wiring: logs where Alloy reads them, reachable through Caddy
+    app = services.get("app", {})
+    app_env = app.get("environment", {})
+    if not any(v["type"] == "volume" and v["source"] == "app-logs" and v["target"] == "/var/log/app"
+               for v in app.get("volumes", [])):
+        fail("app must mount the app-logs volume at /var/log/app")
+    log_file = app_env.get("LOG_FILE", "")
+    if not re.fullmatch(r"/var/log/app/app[^/]*\.json", log_file):
+        fail(f"app LOG_FILE '{log_file}' is not matched by Alloy's /var/log/app/app*.json")
+    if "app-logs-init" not in app.get("depends_on", {}):
+        fail("app does not wait for app-logs-init (volume permissions)")
+    if "reverse_proxy app:3000" not in caddy:
+        fail("Caddyfile does not route to the app (expected /app/* -> app:3000)")
 
     if problems:
         print("STACK CHECK: FAIL")
