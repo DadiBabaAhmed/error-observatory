@@ -35,3 +35,12 @@
 		reverse_proxy admin-api:8080
 	}
 }
+
+# Internal health endpoint for admin-api's "Ping" button (admin-api/ops.py). Not published on the
+# host (only :80/:443 are), reachable on the compose network only. Caddy's own admin API (:2019)
+# listens on the proxy container's loopback and cannot be reached from admin-api. Plain HTTP and
+# no access log, so pings neither redirect to HTTPS nor pollute the webserver error stream.
+:8081 {
+	respond /health "ok" 200
+	respond 404
+}

@@ -8,7 +8,7 @@ import {
 import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, BarChart, Bar } from 'recharts'
 import { ReactFlow, Background, Controls, MarkerType, Position } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { api, componentLabel, copyText, hoursAgo, MANAGEABLE_SERVICE, PINGABLE_COMPONENT, severities, statuses, Unauthorized } from './api'
+import { api, componentLabel, copyText, hoursAgo, MANAGEABLE_SERVICE, PINGABLE_COMPONENT, REBUILDABLE_SERVICE, severities, statuses, Unauthorized } from './api'
 
 // ---------------------------------------------------------------- shared look (P4 design)
 const colors = ['#fb5677', '#fbb547', '#59caff']
@@ -143,31 +143,47 @@ function useOps() {
   const toLogin = useLoginRedirect()
   const [busy, setBusy] = useState(null)
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const run = async (key, label, fn) => {
-    setBusy(key); setMessage('')
-    try { const r = await fn(); setMessage(`${label}: done.${r?.duration_ms != null ? ` (${r.duration_ms} ms)` : ''}`) }
-    catch (e) { if (!toLogin(e)) setMessage(`${label} failed: ${e.message}`) }
+    setBusy(key); setMessage(''); setFailed(false)
+    try {
+      const r = await fn()
+      // A ping that reaches admin-api but finds the component down is a result, not a success.
+      if (r?.ok === false) { setFailed(true); setMessage(`${label}: no answer${r.status ? ` (HTTP ${r.status})` : ''}${r.error ? ` – ${r.error}` : ''}${r.duration_ms != null ? ` · ${r.duration_ms} ms` : ''}`) }
+      else setMessage(`${label}: ${r?.deferred ? r.note : r?.action === 'ping' || r?.duration_ms != null ? 'OK' : 'done'}${r?.status ? ` (HTTP ${r.status})` : ''}${r?.duration_ms != null ? ` · ${r.duration_ms} ms` : ''}${r?.terminated_pids?.length ? ' · connection had to be terminated' : ''}`)
+    } catch (e) { if (!toLogin(e)) { setFailed(true); setMessage(`${label} failed: ${e.message}`) } }
     finally { setBusy(null) }
   }
-  return { busy, message, run }
+  return { busy, message, failed, run }
 }
 
-function OpsButtons({ componentId, httpStatus, trace, compact = false }) {
-  const { busy, message, run } = useOps()
+// Restart / Rebuild / Cancel interrupt a running service, so they ask once before acting.
+function OpsButtons({ componentId, httpStatus, errorType, trace, compact = false }) {
+  const { busy, message, failed, run } = useOps()
+  const [armed, setArmed] = useState(null)
   const service = MANAGEABLE_SERVICE[componentId]
+  const canRebuild = !!service && REBUILDABLE_SERVICE.has(service)
   const pingable = PINGABLE_COMPONENT.has(componentId)
-  const showQueryCancel = componentId === 'postgres' && !!trace
+  // A query can outlive the 504 that the API already answered, so a Timeout on the API qualifies too.
+  const showQueryCancel = !!trace && (componentId === 'postgres' || (componentId === 'api' && errorType === 'Timeout'))
   if (!service && !pingable && !showQueryCancel) return null
   const size = compact ? 14 : 16
   const small = compact ? 'min-h-9 px-2 text-xs' : ''
+  const danger = 'border-amber-400/70 text-amber-200'
+  const act = (key, label, fn) => armed === key
+    ? () => { setArmed(null); run(key, label, fn) }
+    : () => setArmed(key)
+  const confirmLabel = { restart: `Restart ${componentLabel(componentId)}?`, rebuild: `Rebuild ${componentLabel(componentId)}?`, cancel: 'Cancel this query?' }
   return <div className={compact ? 'mt-2' : 'mt-6'}>
     <div className="flex flex-wrap gap-2">
-      {service && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('restart', `Restart ${componentLabel(componentId)}`, () => api.restartService(service))}><RotateCw size={size} className={busy === 'restart' ? 'animate-spin' : ''} />Restart</button>}
-      {service && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('rebuild', `Rebuild ${componentLabel(componentId)}`, () => api.rebuildService(service))}><Hammer size={size} className={busy === 'rebuild' ? 'animate-spin' : ''} />Rebuild</button>}
-      {pingable && httpStatus === 500 && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('ping', `Ping ${componentLabel(componentId)}`, () => api.pingComponent(componentId))}><Signal size={size} className={busy === 'ping' ? 'animate-pulse' : ''} />Ping server</button>}
-      {showQueryCancel && <button className={`${btn} ${small} border-rose-400/60 text-rose-200`} disabled={!!busy} onClick={() => run('cancel', 'Cancel query', () => api.cancelQuery(trace))}><OctagonX size={size} />Cancel query</button>}
+      {service && <button className={`${btn} ${small} ${armed === 'restart' ? danger : ''}`} disabled={!!busy} onClick={act('restart', `Restart ${componentLabel(componentId)}`, () => api.restartService(service))}><RotateCw size={size} className={busy === 'restart' ? 'animate-spin' : ''} />{armed === 'restart' ? 'Confirm restart' : busy === 'restart' ? 'Restarting…' : 'Restart'}</button>}
+      {canRebuild && <button className={`${btn} ${small} ${armed === 'rebuild' ? danger : ''}`} disabled={!!busy} onClick={act('rebuild', `Rebuild ${componentLabel(componentId)}`, () => api.rebuildService(service))}><Hammer size={size} className={busy === 'rebuild' ? 'animate-spin' : ''} />{armed === 'rebuild' ? 'Confirm rebuild' : busy === 'rebuild' ? 'Building (can take minutes)…' : 'Rebuild'}</button>}
+      {pingable && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('ping', `Ping ${componentLabel(componentId)}`, () => api.pingComponent(componentId))}><Signal size={size} className={busy === 'ping' ? 'animate-pulse' : ''} />{busy === 'ping' ? 'Pinging…' : 'Ping'}</button>}
+      {showQueryCancel && <button className={`${btn} ${small} ${armed === 'cancel' ? danger : 'border-rose-400/60 text-rose-200'}`} disabled={!!busy} onClick={act('cancel', 'Cancel query', () => api.cancelQuery(trace))}><OctagonX size={size} />{armed === 'cancel' ? 'Confirm cancel' : 'Cancel query'}</button>}
+      {armed && !busy && <button className={`${btn} ${small}`} onClick={() => setArmed(null)}>Never mind</button>}
     </div>
-    {message && <p role="status" className={`mt-2 text-sm ${message.includes('failed') ? 'text-rose-300' : 'text-emerald-300'}`}>{message}</p>}
+    {armed && !busy && <p role="status" className={`mt-2 text-sm ${muted}`}>{confirmLabel[armed]} {armed === 'restart' && componentId === 'postgres' ? 'The database drops all connections for a few seconds.' : armed === 'restart' && componentId === 'webserver' ? 'The dashboard reconnects by itself.' : 'Click the highlighted button again to confirm.'}</p>}
+    {message && <p role="status" className={`mt-2 text-sm ${failed ? 'text-rose-300' : 'text-emerald-300'}`}>{message}</p>}
   </div>
 }
 
@@ -294,7 +310,7 @@ function Drawer({ event, close }) {
       <button className={btn} disabled={busy} onClick={() => changeStatus(event.status === 'Resolved' ? 'Open' : 'Resolved')}><Check size={16} />{event.status === 'Resolved' ? 'Reopen error' : 'Resolve error'}</button>
     </div>
     <p role="status" className="mt-3 min-h-5 text-sm text-emerald-300">{message}</p>
-    <OpsButtons componentId={event.service} httpStatus={d.http_status} trace={event.trace} />
+    <OpsButtons componentId={event.service} httpStatus={d.http_status} errorType={event.errorType} trace={event.trace} />
   </div></dialog>
 }
 

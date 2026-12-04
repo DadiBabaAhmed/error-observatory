@@ -79,8 +79,13 @@ export const api = {
 // stack or outside Docker's reach, so they get no restart/rebuild button.
 export const MANAGEABLE_SERVICE = { webserver: 'proxy', api: 'app', postgres: 'db' }
 
-// Components ops.ping_component actually knows a health URL for (admin-api/ops.py).
-export const PINGABLE_COMPONENT = new Set(['api', 'webserver'])
+// Components ops.ping_component can check (admin-api/ops.py): HTTP health URL for api/webserver,
+// a real connection + SELECT 1 for postgres.
+export const PINGABLE_COMPONENT = new Set(['api', 'webserver', 'postgres'])
+
+// Services that have a build section in docker-compose.yml. The others are stock images: Rebuild
+// would have nothing to build, so only Restart is offered for them.
+export const REBUILDABLE_SERVICE = new Set(['app'])
 
 // navigator.clipboard only exists on HTTPS/localhost; the demo host may be plain HTTP.
 export async function copyText(text) {

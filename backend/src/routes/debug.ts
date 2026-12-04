@@ -35,6 +35,15 @@ export function createDebugRouter({ query, payments, requestTimeoutMs }: DebugRo
     if (!res.headersSent) res.json({ unreachable: true });
   });
 
+  // Stuck SQL query: pg_sleep keeps the statement running in PostgreSQL long after our API gave up
+  // (the timeout middleware answers 504 after REQUEST_TIMEOUT_MS, the query keeps running). This is
+  // the case the dashboard's "Cancel query" button exists for: it finds the backend by the
+  // `/* request_id=<uuid> */` comment and cancels it. Capped at 60 s so a forgotten one ends itself.
+  router.get('/slow-query', async (_req, res) => {
+    await query('SELECT pg_sleep(60)');
+    if (!res.headersSent) res.json({ unreachable: true });
+  });
+
   // Third-party API failure -> component=upstream:payments, error_type="HTTP 500", our API answers 502
   router.get('/upstream-500', async (_req, res) => {
     await payments.request('500', { method: 'POST' });

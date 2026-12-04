@@ -21,7 +21,21 @@ class DatabaseError extends Error {
   }
 }
 
+/** pg's DatabaseError when an admin cancels the statement (pg_cancel_backend). */
+class QueryCanceledError extends Error {
+  code = '57014';
+  constructor() {
+    super('canceling statement due to user request');
+    this.name = 'error';
+  }
+}
+
 const fakeQuery: QueryFn = async (text) => {
+  if (text.includes('pg_sleep')) {
+    // Stuck statement: outlives the request timeout, then is cancelled from the admin dashboard.
+    await sleep(REQUEST_TIMEOUT_MS + 400);
+    throw new QueryCanceledError();
+  }
   if (text.includes('missing_table_for_demo')) {
     throw new DatabaseError('relation "missing_table_for_demo" does not exist');
   }
@@ -101,6 +115,17 @@ describe('app: error capture end to end over HTTP (P2-03, P2-04, P2-07)', () => 
     const record = onlyRecord();
     assert.equal(record.error_type, 'Timeout');
     assert.equal(record.http.status, 504);
+    assert.equal(record.request_id, requestId);
+  });
+
+  it('/debug/slow-query: 504 once; the late "query cancelled" from the admin is not logged a second time', async () => {
+    const { response, body, requestId } = await call('/debug/slow-query');
+    assert.equal(response.status, 504);
+    assert.equal(body?.request_id, requestId);
+    await sleep(REQUEST_TIMEOUT_MS + 900); // the stuck query gets cancelled and rejects after the 504
+
+    const record = onlyRecord();
+    assert.equal(record.error_type, 'Timeout');
     assert.equal(record.request_id, requestId);
   });
 
