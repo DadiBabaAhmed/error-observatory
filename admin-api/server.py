@@ -1,4 +1,4 @@
-"""Admin API (standard library + psycopg2). P3 implementation.
+"""Admin API (standard library + psycopg2).
 
 GET /debug/status/<n>   -> HTTP status n (100-599), used by scripts/smoke.sh to make Caddy log a 5xx
 Everything else         -> api.py (REST + auth + admin-ui static files); ingestor.py runs as a thread
@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/debug/status/"):
             code = path.rsplit("/", 1)[-1]
             if code.isdigit() and 100 <= int(code) <= 599:
-                self._send(int(code), f"placeholder returned {code}")
+                self._send(int(code), f"status {code}")
             else:
                 self._send(400, "bad status")
             return

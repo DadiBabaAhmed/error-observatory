@@ -29,7 +29,7 @@ services:
       timeout: 3s
       retries: 5
 
-  # Admin API + admin UI (placeholder image until P3 replaces ./admin-api)
+  # Admin API + admin UI
   admin-api:
     build:
       context: .
@@ -60,7 +60,7 @@ services:
       retries: 5
 
   # Observability store: separate Postgres so it survives an app DB failure.
-  # P3 drops 001_schema.sql into obs-db/init/; it runs on first boot.
+  # obs-db/init/001_schema.sql runs on first boot.
   obs-db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -215,7 +215,7 @@ services:
       - LOG_COMPONENT=api
       - REQUEST_TIMEOUT_MS=${REQUEST_TIMEOUT_MS:-5000}
       - UPSTREAM_TIMEOUT_MS=${UPSTREAM_TIMEOUT_MS:-3000}
-      # Fault injection for the demo (P2-07). Set to false on a real deployment.
+      # Fault injection for the demo. Set to false on a real deployment.
       - ENABLE_DEBUG_ROUTES=${ENABLE_DEBUG_ROUTES:-true}
     depends_on:
       app-logs-init:

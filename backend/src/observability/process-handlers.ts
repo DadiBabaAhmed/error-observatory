@@ -8,7 +8,7 @@ export interface ProcessHandlerOptions {
 }
 
 /**
- * P2-03: last-chance handlers. After an uncaught exception or unhandled rejection the process
+ * Last-chance handlers. After an uncaught exception or unhandled rejection the process
  * state is unknown, so we record a `fatal` line (written synchronously) and exit with code 1;
  * the container restart policy brings a clean process back. SIGTERM/SIGINT stop gracefully.
  */

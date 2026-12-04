@@ -72,7 +72,7 @@ export function createOrder(item: string, quantity: number): Promise<Order> {
   });
 }
 
-/** P2-07 fault-injection endpoints (404 unless the backend enables them). */
+/** fault-injection endpoints (404 unless the backend enables them). */
 export type DebugScenario = 'boom' | 'sql-fail' | 'timeout' | 'slow-query' | 'upstream-500';
 
 export function triggerDebug(scenario: DebugScenario): Promise<unknown> {

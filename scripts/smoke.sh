@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P1 acceptance: one test error per source must reach Loki (plan P1-04).
+# P1 acceptance: one test error per source must reach Loki.
 # Needs: docker compose up -d (override file publishes Loki on 127.0.0.1:3100).
 # Usage: scripts/smoke.sh        exit 0 = all 5 sources visible in Loki
 set -uo pipefail

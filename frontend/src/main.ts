@@ -48,7 +48,7 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-// P2-07 demo controls
+// Demo controls
 document.querySelector('#throw-frontend-error')!.addEventListener('click', () => {
   throw new Error('Deliberate frontend error from the "Throw frontend error" button');
 });

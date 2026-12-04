@@ -1,5 +1,5 @@
 #!/bin/sh
-# P2-03, container level (plan §5): the app's stdout and stderr are appended to
+# container level (plan §5): the app's stdout and stderr are appended to
 # /var/log/app/stderr.log, which Alloy tails as {source="backend", stream="stderr"}.
 # This catches what the JSON logger cannot: crashes before it exists (bad config,
 # unwritable LOG_FILE, import/syntax errors) and anything printed by Node itself.

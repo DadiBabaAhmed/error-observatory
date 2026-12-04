@@ -48,7 +48,7 @@ export interface LogFields {
   sessionId?: string;
 }
 
-/** Request-scoped identifiers. P2-02 provides them from AsyncLocalStorage. */
+/** Request-scoped identifiers, provided by the request context (AsyncLocalStorage). */
 export interface RequestScope {
   requestId?: string;
   sessionId?: string;

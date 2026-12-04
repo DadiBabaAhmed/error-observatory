@@ -10,12 +10,12 @@ export interface AppConfig {
   logFile: string;
   /** Default `component` of every log line written by this process. */
   logComponent: Component;
-  /** Requests unanswered after this get a 504 and an error line (P2-04). */
+  /** Requests unanswered after this get a 504 and an error line. */
   requestTimeoutMs: number;
-  /** Base URL of the payments API called through the upstream client (P2-04). */
+  /** Base URL of the payments API called through the upstream client. */
   paymentsUrl: string;
   upstreamTimeoutMs: number;
-  /** Fault-injection routes under /debug (P2-07). Off by default in production. */
+  /** Fault-injection routes under /debug. Off by default in production. */
   enableDebugRoutes: boolean;
   /** Built frontend served by the API in the container; unset in development. */
   staticDir: string | undefined;

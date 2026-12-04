@@ -35,7 +35,7 @@ export interface UpstreamClient {
 const UPSTREAM_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 /**
- * P2-04, outgoing calls: one wrapper for every third-party HTTP API. It forwards X-Request-ID,
+ * Outgoing calls: one wrapper for every third-party HTTP API. It forwards X-Request-ID,
  * enforces a timeout, and records timeouts, network failures and 5xx as component
  * `upstream:<name>`. 4xx responses are returned to the caller: they are not upstream outages.
  */

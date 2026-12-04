@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates docs/GENERAL_PROJECT_CONFIG.md (plan task P2-08, deliverable D2).
+"""Generates docs/GENERAL_PROJECT_CONFIG.md.
 
 Line ranges are computed from the code, so they stay exact: rerun after any change.
   python3 scripts/gen_general_project_config.py                    # local links (path#Lx-Ly)
@@ -109,7 +109,7 @@ ENTRIES = [
      "Debug routes mounted only when `ENABLE_DEBUG_ROUTES=true` (default off in production)", "—"),
     ("P2-07", "frontend/index.html", r"<fieldset>", r"</fieldset>",
      "Demo buttons: **Throw frontend error** + one per debug scenario", "—"),
-    ("P2-07", "frontend/src/main.ts", r"^// P2-07 demo controls", r"^void refresh",
+    ("P2-07", "frontend/src/main.ts", r"^// Demo controls", r"^void refresh",
      "Button handlers (the throw is uncaught on purpose so Faro captures it)", "Faro `type=Error` exception"),
     # ---------------------------------------------------------------- stack wiring
     ("Stack", "docker-compose.yml", r"^  app-logs-init:", r"^volumes:",

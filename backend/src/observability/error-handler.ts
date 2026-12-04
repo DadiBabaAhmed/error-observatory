@@ -11,7 +11,7 @@ function statusOf(error: unknown): number {
 }
 
 /**
- * P2-03: the last middleware. Records each failed request once, answers with a JSON body
+ * The last middleware. Records each failed request once, answers with a JSON body
  * that carries the request ID (never the stack), and replaces Express's default handler,
  * which would print the error to stderr and get it ingested a second time from stderr.log.
  */

@@ -42,7 +42,7 @@ const fakeQuery: QueryFn = async (text) => {
   return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] } as never;
 };
 
-describe('app: error capture end to end over HTTP (P2-03, P2-04, P2-07)', () => {
+describe('app: error capture end to end over HTTP', () => {
   const memory = memorySink();
   const logger = createLogger({ component: 'api', sink: memory.sink, getScope: currentRequestContext });
   const upstreamSeen: Array<string | undefined> = [];

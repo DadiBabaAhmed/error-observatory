@@ -8,7 +8,7 @@ export interface HttpFailureOptions {
 }
 
 /**
- * P2-04, our own API: records every 5xx and every request that exceeds `timeoutMs`.
+ * Our own API: records every 5xx and every request that exceeds `timeoutMs`.
  * A 5xx already recorded by the error handler (res.locals.errorLogged) is not recorded again.
  */
 export function httpFailureMiddleware(logger: Logger, { timeoutMs }: HttpFailureOptions): RequestHandler {

@@ -12,7 +12,7 @@ export interface DebugRouterDeps {
 export class DemoFailureError extends Error {}
 
 /**
- * P2-07 fault injection. Mounted under /debug only when ENABLE_DEBUG_ROUTES=true.
+ * Fault injection. Mounted under /debug only when ENABLE_DEBUG_ROUTES=true.
  * Each route produces one predictable error so P1, P3 and P4 can test against real events.
  */
 export function createDebugRouter({ query, payments, requestTimeoutMs }: DebugRouterDeps): Router {

@@ -1,5 +1,5 @@
 /**
- * P2-05 against a real PostgreSQL with jsonlog. Skipped unless both variables are set:
+ * against a real PostgreSQL with jsonlog. Skipped unless both variables are set:
  *   TEST_DATABASE_URL  e.g. postgres://app:app@localhost:5432/app  (needs the orders table)
  *   TEST_PG_LOG_DIR    directory where PostgreSQL writes pg-*.json
  * Run: npm run test:integration
@@ -39,7 +39,7 @@ async function findPgLine(requestId: string): Promise<PgLogLine> {
   throw new Error(`no PostgreSQL log line for request_id=${requestId}`);
 }
 
-describe('P2-05 on a real PostgreSQL', { skip }, () => {
+describe('SQL request-ID comment on a real PostgreSQL', { skip }, () => {
   const pool = new pg.Pool({ connectionString: databaseUrl, application_name: 'api', Client: CorrelatedClient });
   after(() => pool.end());
 

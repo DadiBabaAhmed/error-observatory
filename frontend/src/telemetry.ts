@@ -6,7 +6,7 @@ export interface ErrorSink {
 }
 
 /**
- * P2-06: official Grafana Faro Web SDK. Uncaught exceptions and unhandled rejections are
+ * official Grafana Faro Web SDK. Uncaught exceptions and unhandled rejections are
  * captured by its default instrumentations; events go to /collect, which Caddy forwards to
  * Alloy's faro.receiver (same origin, so no CORS in the demo).
  */
