@@ -187,7 +187,7 @@ SECTIONS_AFTER = """
 - Backend lines always have the 10 Contract A keys (`null` when absent). Extra information lives in `context`: `error_code` (SQLSTATE / errno), `upstream`, `host`.
 - `warn` lines (4xx) stay in Loki only; the `backend` stream keeps `error|fatal`, as planned.
 - PostgreSQL `timestamp` format: `YYYY-MM-DD HH:MM:SS.mmm UTC`.
-- Faro: the SDK sends `exceptions[].context.request_id`. Verify the key Alloy writes into the Loki line (expected `context_request_id`): `scripts/e2e_p2.sh` prints the raw line.
+- Faro: the SDK sends `exceptions[].context.request_id`; Alloy v1.5.1 writes each exception as one logfmt line with flat keys (`kind=exception type value stacktrace context_request_id session_id`), confirmed in its source (`payload.go`, `Exception.KeyVal`). The ingestor parses exactly that; `scripts/e2e_p2.sh` prints a raw line to double-check.
 - Probable origin works as planned: for a failing query the database event is ~1 ms earlier than the API event.
 
 **P4 (UI)**: predictable scenarios in section 3; the app's demo panel has one button per scenario.
