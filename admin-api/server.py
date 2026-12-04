@@ -1,7 +1,7 @@
-"""Admin API (standard library only). P3 implementation.
+"""Admin API (standard library + psycopg2). P3 implementation.
 
-GET /debug/status/<n>   -> HTTP status n (100-599), used to make Caddy log a 5xx
-Everything else         -> delegated to api.py (REST + auth + ingestor)
+GET /debug/status/<n>   -> HTTP status n (100-599), used by scripts/smoke.sh to make Caddy log a 5xx
+Everything else         -> api.py (REST + auth + admin-ui static files); ingestor.py runs as a thread
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -32,6 +32,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(400, "bad status")
             return
+        api.handle(self)
+
+    def do_HEAD(self):
         api.handle(self)
 
     def do_POST(self):

@@ -31,7 +31,9 @@ services:
 
   # Admin API + admin UI (placeholder image until P3 replaces ./admin-api)
   admin-api:
-    build: ./admin-api
+    build:
+      context: .
+      dockerfile: admin-api/Dockerfile
     restart: unless-stopped
     environment:
       - ADMIN_USER=${ADMIN_USER}

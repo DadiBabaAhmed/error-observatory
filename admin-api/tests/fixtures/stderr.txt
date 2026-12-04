@@ -1,0 +1,14 @@
+API listening on port 3000 (production, debug routes ON)
+file:///home/claude/error-observatory/backend/dist/config.js:53
+    throw new ConfigError(`${name} must be api, worker, web, postgres, webserver or upstream:<name>, got "${value}"`);
+          ^
+
+ConfigError: LOG_COMPONENT must be api, worker, web, postgres, webserver or upstream:<name>, got "e2e-crash-tag"
+    at readComponent (file:///home/claude/error-observatory/backend/dist/config.js:53:11)
+    at loadConfig (file:///home/claude/error-observatory/backend/dist/config.js:63:23)
+    at file:///home/claude/error-observatory/backend/dist/config.js:71:23
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.5
