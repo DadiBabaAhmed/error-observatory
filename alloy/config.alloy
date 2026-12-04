@@ -107,7 +107,6 @@ faro.receiver "frontend" {
   }
 
   extra_log_labels = {source = "frontend", component = "web"}
-  log_format       = "json"
 
   output {
     logs = [loki.write.local.receiver]
