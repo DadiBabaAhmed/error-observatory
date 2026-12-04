@@ -1,0 +1,10 @@
+{
+  "description": "Monitor application errors, investigate incidents, explore service dependencies, and trace requests with clear insights built for development teams.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
