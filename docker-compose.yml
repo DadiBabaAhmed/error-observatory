@@ -40,6 +40,16 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - OBS_DB_URL=postgres://obs:${OBS_DB_PASSWORD}@obs-db:5432/obs
       - LOKI_URL=http://loki:3100
+      # Remediation actions (ops.py): cancel a stuck app query on the app's own database, ...
+      - APP_DB_URL=postgres://app:${APP_DB_PASSWORD}@db:5432/appdb
+      # ... and restart/rebuild a service through the Docker Engine the socket below exposes.
+      - COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-error-observatory}
+    volumes:
+      # Grants admin-api control over every container on this host, not just this project's
+      # (restart/rebuild buttons in the dashboard, admin-api/ops.py). Read-write is required for
+      # restart/rebuild to work. See the security checklist in docs/GENERAL_PROJECT_CONFIG.md
+      # before exposing this deployment publicly.
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       obs-db:
         condition: service_healthy

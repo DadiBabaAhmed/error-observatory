@@ -39,6 +39,25 @@ Instrumentation details, file by file with line ranges: [`docs/GENERAL_PROJECT_C
 
 Credentials are **demo only** and live in `.env`, which is never committed. The admin API is served by Caddy at `http://localhost/` locally and at the demo URL publicly; `POST /auth/login` sets the session cookie.
 
+## Admin remediation actions (P3 + P4)
+
+Basic self-service recovery, reachable from the dashboard (Overview's Component Health cards,
+System Topology's inspector, and the Error Explorer's details drawer):
+
+| Action | Where it shows | What it does |
+|---|---|---|
+| Restart | Unhealthy `webserver` / `api` / `postgres` component | `docker compose restart <service>` (admin-api/ops.py `docker_restart`) |
+| Rebuild | Same components | `docker compose build && up -d --no-deps <service>` (`docker_rebuild`) |
+| Ping server | Error details drawer, when the event's HTTP status is 500 | HTTP GET to the component's health URL; reports latency or failure (`ping_component`) |
+| Cancel query | Error details drawer, for a `postgres` event with a request ID | Finds the app-database backend running that request's SQL (matched on the `/* request_id=… */` comment, Contract B) and cancels it, falling back to terminate (`cancel_app_query`) |
+
+These need two things not required by the rest of the stack: `admin-api` gets the Docker socket
+mounted (`docker-compose.yml`) so restart/rebuild can drive the host's Docker Engine, and a new
+`APP_DB_URL` so it can reach `db` (the orders app's own Postgres) to cancel a query. **Giving a
+web-facing container control of the Docker socket means anyone who can act as the admin user can
+affect any container on that host, not just this project's** — treat this the same as any other
+item in the security checklist before a public deployment, and keep `ADMIN_PASSWORD` strong.
+
 ## Tests of the admin side (P3 + P4)
 
 ```bash

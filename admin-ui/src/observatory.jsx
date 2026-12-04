@@ -3,12 +3,12 @@ import { createBrowserRouter, RouterProvider, Outlet, NavLink, Link, useNavigate
 import {
   Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Coffee, Copy,
   GitBranch, Layers3, LayoutDashboard, ListFilter, LogOut, Network, Radio, Search, Settings as Gear, X,
-  ChartNoAxesCombined, Zap, ClipboardList, Flag,
+  ChartNoAxesCombined, Zap, ClipboardList, Flag, RotateCw, Hammer, OctagonX, Signal,
 } from 'lucide-react'
 import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, BarChart, Bar } from 'recharts'
 import { ReactFlow, Background, Controls, MarkerType, Position } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { api, componentLabel, copyText, hoursAgo, severities, statuses, Unauthorized } from './api'
+import { api, componentLabel, copyText, hoursAgo, MANAGEABLE_SERVICE, PINGABLE_COMPONENT, severities, statuses, Unauthorized } from './api'
 
 // ---------------------------------------------------------------- shared look (P4 design)
 const colors = ['#fb5677', '#fbb547', '#59caff']
@@ -135,6 +135,42 @@ function dot(color) { return <span className="inline-block size-2 shrink-0 round
 function Severity({ value }) { const c = colors[severities.indexOf(value)] || colors[1]; return <span className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium" style={{ color: c, background: `${c}18` }}>{dot(c)}{value}</span> }
 function Loading() { const { loaded, error } = useData(); if (loaded) return null; return <p className={`mb-4 text-sm ${muted}`}>{error || 'Loading errors from the API…'}</p> }
 
+// ---------------------------------------------------------------- remediation actions (P3 ops.py)
+// Restart / rebuild a component's container. Shown wherever a component is unhealthy: the
+// Component Health cards (Overview) and the Topology inspector. One action in flight at a time,
+// with its own status line, same shape as the Drawer's status/copy actions.
+function useOps() {
+  const toLogin = useLoginRedirect()
+  const [busy, setBusy] = useState(null)
+  const [message, setMessage] = useState('')
+  const run = async (key, label, fn) => {
+    setBusy(key); setMessage('')
+    try { const r = await fn(); setMessage(`${label}: done.${r?.duration_ms != null ? ` (${r.duration_ms} ms)` : ''}`) }
+    catch (e) { if (!toLogin(e)) setMessage(`${label} failed: ${e.message}`) }
+    finally { setBusy(null) }
+  }
+  return { busy, message, run }
+}
+
+function OpsButtons({ componentId, httpStatus, trace, compact = false }) {
+  const { busy, message, run } = useOps()
+  const service = MANAGEABLE_SERVICE[componentId]
+  const pingable = PINGABLE_COMPONENT.has(componentId)
+  const showQueryCancel = componentId === 'postgres' && !!trace
+  if (!service && !pingable && !showQueryCancel) return null
+  const size = compact ? 14 : 16
+  const small = compact ? 'min-h-9 px-2 text-xs' : ''
+  return <div className={compact ? 'mt-2' : 'mt-6'}>
+    <div className="flex flex-wrap gap-2">
+      {service && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('restart', `Restart ${componentLabel(componentId)}`, () => api.restartService(service))}><RotateCw size={size} className={busy === 'restart' ? 'animate-spin' : ''} />Restart</button>}
+      {service && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('rebuild', `Rebuild ${componentLabel(componentId)}`, () => api.rebuildService(service))}><Hammer size={size} className={busy === 'rebuild' ? 'animate-spin' : ''} />Rebuild</button>}
+      {pingable && httpStatus === 500 && <button className={`${btn} ${small}`} disabled={!!busy} onClick={() => run('ping', `Ping ${componentLabel(componentId)}`, () => api.pingComponent(componentId))}><Signal size={size} className={busy === 'ping' ? 'animate-pulse' : ''} />Ping server</button>}
+      {showQueryCancel && <button className={`${btn} ${small} border-rose-400/60 text-rose-200`} disabled={!!busy} onClick={() => run('cancel', 'Cancel query', () => api.cancelQuery(trace))}><OctagonX size={size} />Cancel query</button>}
+    </div>
+    {message && <p role="status" className={`mt-2 text-sm ${message.includes('failed') ? 'text-rose-300' : 'text-emerald-300'}`}>{message}</p>}
+  </div>
+}
+
 // ---------------------------------------------------------------- charts
 function Trend({ data, hours }) {
   const h = Number(hours)
@@ -203,9 +239,10 @@ function ServiceHealth() {
       <Link to="/topology" className={btn}>View topology <ArrowUpRight size={16} /></Link>
     </div>
     <div className="my-4 flex flex-wrap gap-2">{order.map((status) => <span key={status} className="inline-flex items-center gap-2 rounded-full border border-edge bg-raised px-3 py-1.5 text-sm font-semibold" style={{ color: healthColor[status] }}>{dot(healthColor[status])}{ranked.filter((n) => n.status === status).length} {status}</span>)}</div>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{ranked.map((n) => <Link to={`/topology?service=${encodeURIComponent(n.id)}`} key={n.id} className="group flex min-h-22 items-center justify-between gap-3 rounded-lg border border-l-4 border-edge bg-raised px-4 py-3 hover:bg-[#223149]" style={{ borderLeftColor: healthColor[n.status] }}>
-      <div className="min-w-0"><div className="break-words text-base font-semibold">{componentLabel(n.id)} <span className={`font-mono text-xs ${muted}`}>{n.id}</span></div><span className="mt-1 inline-flex items-center gap-2 text-sm font-medium" style={{ color: healthColor[n.status] }}>{dot(healthColor[n.status])}{n.status}{n.errors + n.fatal > 0 && <span className={muted}>· {num(n.errors)} errors · {num(n.fatal)} fatal</span>}</span></div><ChevronRight size={18} className="shrink-0 text-slate-400 group-hover:text-violet-300" />
-    </Link>)}</div>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{ranked.map((n) => <div key={n.id} className="group flex min-h-22 flex-col justify-center gap-2 rounded-lg border border-l-4 border-edge bg-raised px-4 py-3 hover:bg-[#223149]" style={{ borderLeftColor: healthColor[n.status] }}>
+      <Link to={`/topology?service=${encodeURIComponent(n.id)}`} className="flex items-center justify-between gap-3"><div className="min-w-0"><div className="break-words text-base font-semibold">{componentLabel(n.id)} <span className={`font-mono text-xs ${muted}`}>{n.id}</span></div><span className="mt-1 inline-flex items-center gap-2 text-sm font-medium" style={{ color: healthColor[n.status] }}>{dot(healthColor[n.status])}{n.status}{n.errors + n.fatal > 0 && <span className={muted}>· {num(n.errors)} errors · {num(n.fatal)} fatal</span>}</span></div><ChevronRight size={18} className="shrink-0 text-slate-400 group-hover:text-violet-300" /></Link>
+      {n.status !== 'Healthy' && n.status !== 'No data' && <OpsButtons componentId={n.id} compact />}
+    </div>)}</div>
     {!topology && <p className={`text-sm ${muted}`}>Waiting for /api/topology…</p>}
   </section>
 }
@@ -257,6 +294,7 @@ function Drawer({ event, close }) {
       <button className={btn} disabled={busy} onClick={() => changeStatus(event.status === 'Resolved' ? 'Open' : 'Resolved')}><Check size={16} />{event.status === 'Resolved' ? 'Reopen error' : 'Resolve error'}</button>
     </div>
     <p role="status" className="mt-3 min-h-5 text-sm text-emerald-300">{message}</p>
+    <OpsButtons componentId={event.service} httpStatus={d.http_status} trace={event.trace} />
   </div></dialog>
 }
 
@@ -378,6 +416,7 @@ function Topology() {
           <span className={muted}>Probable origin of {num(node.probable_origin_count)} correlated failure(s)</span>
           {origins.length > 0 && <div className="grid gap-1">{origins.map((o) => <Link key={o.request_id} className="font-mono text-xs text-violet-300 hover:underline" to={`/traces?id=${o.request_id}`}>{o.request_id.slice(0, 18)}… → {o.components.join(' → ')}</Link>)}</div>}
           <Link className={btn} to={`/errors?service=${encodeURIComponent(node.id)}`}>Explore errors</Link>
+          {HEALTH[node.color] !== 'Healthy' && HEALTH[node.color] !== 'No data' && <OpsButtons componentId={node.id} />}
         </div>}
         <div className="mt-6 grid gap-2 text-sm">{Object.entries(healthColor).map(([name, c]) => <span className="flex items-center gap-2" key={name}>{dot(c)}{name}<span className={`ml-auto text-xs ${muted}`}>{{ Critical: '≥ 1 fatal or ≥ 5 errors', Degraded: '1–4 errors', Healthy: 'no errors', 'No data': 'never reported' }[name]}</span></span>)}</div>
       </section>

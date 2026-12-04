@@ -18,10 +18,12 @@ import traceback
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
+
+import ops
 
 OBS_DB_URL = os.environ.get("OBS_DB_URL", "postgres://obs:obs@obs-db:5432/obs")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
@@ -429,6 +431,38 @@ def bug_report(handler, eid: str):
     send(handler, 200, "\n".join(lines).encode(), "text/markdown; charset=utf-8")
 
 
+# --------------------------------------------------------------------------- remediation (ops.py)
+# "Give the admin a hand with basic errors": restart/rebuild a component, cancel a stuck app
+# query, ping a component behind a 500. See ops.py for what each action actually does.
+
+def ops_restart(handler, service: str):
+    try:
+        json_response(handler, 200, ops.docker_restart(service))
+    except ops.OpsError as exc:
+        json_response(handler, 400, {"error": str(exc)})
+
+
+def ops_rebuild(handler, service: str):
+    try:
+        json_response(handler, 200, ops.docker_rebuild(service))
+    except ops.OpsError as exc:
+        json_response(handler, 400, {"error": str(exc)})
+
+
+def ops_cancel_query(handler, request_id: str):
+    try:
+        json_response(handler, 200, ops.cancel_app_query(request_id))
+    except ops.OpsError as exc:
+        json_response(handler, 404, {"error": str(exc)})
+
+
+def ops_ping(handler, component: str):
+    try:
+        json_response(handler, 200, ops.ping_component(component))
+    except ops.OpsError as exc:
+        json_response(handler, 400, {"error": str(exc)})
+
+
 def serve_static(handler, path: str):
     """admin-ui build. Unknown paths get index.html so client-side routes (/errors, /topology…) load."""
     root = STATIC_DIR.resolve()
@@ -451,12 +485,16 @@ ROUTES = [
     ("GET", r"/api/topology", topology),
     ("GET", r"/api/stats", stats),
     ("GET", r"/api/bugreport/(\d+)", bug_report),
+    ("POST", r"/api/ops/restart/([a-z0-9-]{1,64})", ops_restart),
+    ("POST", r"/api/ops/rebuild/([a-z0-9-]{1,64})", ops_rebuild),
+    ("POST", r"/api/ops/cancel-query/([0-9A-Za-z-]{1,64})", ops_cancel_query),
+    ("POST", r"/api/ops/ping/([a-z0-9:_-]{1,64})", ops_ping),
 ]
 
 
 def handle(handler) -> None:
     method = handler.command
-    path = urlparse(handler.path).path
+    path = unquote(urlparse(handler.path).path)
     try:
         if path == "/healthz":
             return json_response(handler, 200, {"status": "ok"})

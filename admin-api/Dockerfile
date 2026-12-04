@@ -11,7 +11,11 @@ RUN npm run build
 FROM python:3.12-alpine
 WORKDIR /app
 RUN pip install --no-cache-dir psycopg2-binary==2.9.10
-COPY admin-api/server.py admin-api/ingestor.py admin-api/api.py ./
+# docker-cli: lets ops.py's restart/rebuild actions drive the host's Docker Engine over the
+# socket mounted at /var/run/docker.sock (docker-compose.yml). docker-cli-compose: `docker compose`
+# subcommand, used instead of the bare `docker` client so services are addressed by compose name.
+RUN apk add --no-cache docker-cli docker-cli-compose
+COPY admin-api/server.py admin-api/ingestor.py admin-api/api.py admin-api/ops.py ./
 COPY --from=ui /build/dist ./static
 ENV STATIC_DIR=/app/static
 EXPOSE 8080

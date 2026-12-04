@@ -66,7 +66,21 @@ export const api = {
   topology: (params) => call('GET', `/api/topology?${qs(params)}`),
   trace: (requestId) => call('GET', `/api/trace/${encodeURIComponent(requestId)}`),
   stats: (params) => call('GET', `/api/stats?${qs(params)}`),
+  // Remediation actions ("give the admin a hand with basic errors"): restart/rebuild a
+  // component's container, cancel a stuck app query, ping a component behind a 500.
+  restartService: (service) => call('POST', `/api/ops/restart/${encodeURIComponent(service)}`, {}),
+  rebuildService: (service) => call('POST', `/api/ops/rebuild/${encodeURIComponent(service)}`, {}),
+  cancelQuery: (requestId) => call('POST', `/api/ops/cancel-query/${encodeURIComponent(requestId)}`, {}),
+  pingComponent: (component) => call('POST', `/api/ops/ping/${encodeURIComponent(component)}`, {}),
 }
+
+// Dashboard component id (matches /api/topology's node ids) -> docker-compose service name, for
+// the restart/rebuild buttons. Components with no entry here (web, upstream:*) run outside this
+// stack or outside Docker's reach, so they get no restart/rebuild button.
+export const MANAGEABLE_SERVICE = { webserver: 'proxy', api: 'app', postgres: 'db' }
+
+// Components ops.ping_component actually knows a health URL for (admin-api/ops.py).
+export const PINGABLE_COMPONENT = new Set(['api', 'webserver'])
 
 // navigator.clipboard only exists on HTTPS/localhost; the demo host may be plain HTTP.
 export async function copyText(text) {
