@@ -3,11 +3,7 @@
 # and the proxy, smoke tests and web-server log source work from day one.
 FROM python:3.12-alpine
 WORKDIR /app
-<<<<<<< HEAD
 RUN pip install --no-cache-dir psycopg2-binary
 COPY server.py ingestor.py api.py .
-=======
-COPY server.py .
->>>>>>> origin/main
 EXPOSE 8080
 CMD ["python", "-u", "server.py"]
