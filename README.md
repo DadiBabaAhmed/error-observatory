@@ -28,6 +28,16 @@ scripts/e2e_p2.sh                 # P2: the real app's errors reach Loki, correl
 
 Instrumentation details, file by file with line ranges: [`docs/GENERAL_PROJECT_CONFIG.md`](docs/GENERAL_PROJECT_CONFIG.md).
 
+## Public demo (D3)
+
+| | |
+|---|---|
+| Demo URL | `<https://<demo-host>>` — filled at deployment (option A: one VM running Docker Compose + a domain name; see `docs/research/demo-host.md`) |
+| Login | `ADMIN_USER` from `.env` (default `admin`) |
+| Password | `ADMIN_PASSWORD` from `.env` (default `changeme` — change before any public exposure) |
+
+Credentials are **demo only** and live in `.env`, which is never committed. The admin API is served by Caddy at `http://localhost/` locally and at the demo URL publicly; `POST /auth/login` sets the session cookie.
+
 ## Develop the general project without Docker
 
 ```bash
@@ -35,4 +45,4 @@ cd backend && cp .env.example .env && npm install && npm run dev   # API on :300
 cd frontend && npm install && npm run dev                           # UI on :5173
 cd backend && npm test && cd ../frontend && npm test
 ```
->>>>>>> f28c81eeef610dfa9e6aecf6c10a97236960fbb0
+
