@@ -7,7 +7,8 @@ are recorded at every level, plus the stack that lets an admin find and understa
 |---|---|---|
 | `backend/`, `frontend/`, `db/` | General project, instrumented (logger, request IDs, SQL comments, Faro, fault injection) | P2 |
 | `docker-compose*.yml`, `proxy/`, `alloy/`, `loki/`, `grafana/` | Collection and storage: Caddy, Alloy, Loki, Grafana, app PostgreSQL | P1 |
-| `admin-api/`, `obs-db/` | Ingestor, error store, admin API and UI (placeholder until P3/P4 land) | P3 / P4 |
+| `admin-api/`, `obs-db/` | Ingestor (Loki → obs-db), error store, admin REST API; serves the admin-ui build | P3 |
+| `admin-ui/` | Admin dashboard (LogCafé): overview, error explorer, topology, traces, analytics | P4 |
 
 ## Run it
 
@@ -37,6 +38,16 @@ Instrumentation details, file by file with line ranges: [`docs/GENERAL_PROJECT_C
 | Password | `ADMIN_PASSWORD` from `.env` (default `changeme` — change before any public exposure) |
 
 Credentials are **demo only** and live in `.env`, which is never committed. The admin API is served by Caddy at `http://localhost/` locally and at the demo URL publicly; `POST /auth/login` sets the session cookie.
+
+## Tests of the admin side (P3 + P4)
+
+```bash
+cd admin-api && python3 -m unittest discover -s tests -v      # ingestor mappers on real log fixtures
+# with a running admin-api that has ingested events:
+ADMIN_API_URL=http://localhost:8080 TRACE_REQUEST_ID=<id> python3 -m unittest tests/test_api_live.py -v
+cd ../admin-ui && BASE_URL=http://localhost:8080 TRACE_REQUEST_ID=<id> python3 tests/e2e_dashboard.py   # Chrome + Playwright
+cd admin-ui && npm install && npm run dev    # dashboard on :8443, proxies /api and /auth to admin-api :8080
+```
 
 ## Develop the general project without Docker
 

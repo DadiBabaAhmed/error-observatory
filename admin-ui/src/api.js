@@ -1,18 +1,87 @@
-export const services = ['api-gateway','auth-service','payment-service','web-client','notification-service','postgres-primary']
-export const severities = ['Critical','Warning','Info']
-const titles = ['Upstream connection timed out','JWT signature validation failed','Payment provider returned 502','Unhandled promise rejection','Delivery retry limit exceeded','Connection pool exhausted']
-const counts = [9,8,12,13,17,12,15,25,20,17,27,32,23,26,20,38,57,35,30,45,42,66,52,58]
-const now = Date.now()
-const events = counts.flatMap((count, bucket) => Array.from({length:count}, (_,j) => {
-  const s = (j + bucket * 2) % services.length
-  return {id:`ERR-${1040+bucket*100+j}`, trace:`req_${(854029+bucket*100+j).toString(16)}`, title:titles[s], service:services[s], severity:severities[j%10<2?0:j%10<6?1:2], status:j%7===0?'Resolved':'Open', time:now-(23-bucket)*3600000-j*31000}
-})).sort((a,b)=>b.time-a.time)
-const history = Array.from({length:29}, (_,i)=>events.filter((_,j)=>j%3===(i%3)).map(e=>({...e, id:`${e.id}-${i}`, trace:`${e.trace}_${i}`, time:e.time-(i+1)*86400000}))).flat()
-// Replace the mock adapter with REST calls here; views consume the same record shape.
+// REST client for admin-api (plan section 8). Same-origin: Caddy serves the UI and the API on one
+// host, and Vite proxies /api and /auth in development. Views consume the shapes returned here.
+
+export class Unauthorized extends Error {}
+
+async function call(method, path, body) {
+  const response = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (response.status === 401) throw new Unauthorized('Session expired')
+  const isJson = (response.headers.get('Content-Type') || '').includes('json')
+  const payload = isJson ? await response.json() : await response.text()
+  if (!response.ok) throw new Error((isJson && payload.error) || `HTTP ${response.status}`)
+  return payload
+}
+
+const qs = (params) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()
+
+export const hoursAgo = (hours, to = Date.now()) => new Date(to - hours * 3600000).toISOString()
+
+// ---- mapping: API event -> the record the views render -----------------------------------------
+export const severities = ['Critical', 'Error', 'Warning']
+const SEVERITY = { fatal: 'Critical', error: 'Error', warn: 'Warning' }
+export const statuses = ['Open', 'Acknowledged', 'Resolved']
+const STATUS = { new: 'Open', ack: 'Acknowledged', resolved: 'Resolved' }
+export const STATUS_VALUE = { Open: 'new', Acknowledged: 'ack', Resolved: 'resolved' }
+
+const LABELS = { web: 'Browser', webserver: 'Web server', api: 'API', postgres: 'Database', worker: 'Worker' }
+export const componentLabel = (component) =>
+  LABELS[component] || (component?.startsWith('upstream:') ? `${component.slice(9)} (external API)` : component)
+
+export function toRow(e) {
+  return {
+    id: String(e.id),
+    title: e.message,
+    service: e.component,
+    severity: SEVERITY[e.level] || 'Error',
+    level: e.level,
+    status: STATUS[e.status] || 'Open',
+    time: Date.parse(e.occurred_at),
+    trace: e.request_id || null,
+    source: e.source,
+    errorType: e.error_type,
+    httpStatus: e.http_status,
+    fingerprint: e.fingerprint,
+  }
+}
+
+// ---- endpoints ---------------------------------------------------------------------------------
 export const api = {
-  listErrors:()=>[...events,...history],
-  getTrace:e=>[
-    ['Frontend','Browser request',18],['Gateway','Route matched · POST /v1/checkout',32],
-    ['Server',e.service, e.severity==='Critical'?748:143],['Database','Connection pool query',41]
-  ].map(([layer,name,duration],i)=>({layer,name,duration,status:i===2&&e.status==='Open'?'Error':'OK'}))
+  login: (username, password) => call('POST', '/auth/login', { username, password }),
+  logout: () => call('POST', '/auth/logout', {}),
+  me: () => call('GET', '/auth/me'),
+  listErrors: async (params) => {
+    const body = await call('GET', `/api/errors?${qs({ limit: 5000, ...params })}`)
+    return { rows: body.errors.map(toRow), truncated: body.next_cursor !== null }
+  },
+  getError: (id) => call('GET', `/api/errors/${encodeURIComponent(id)}`),
+  bugReport: (id) => call('GET', `/api/bugreport/${encodeURIComponent(id)}`),
+  setStatus: (fingerprint, status, note) =>
+    call('PATCH', `/api/groups/${encodeURIComponent(fingerprint)}`, { status: STATUS_VALUE[status], note }),
+  topology: (params) => call('GET', `/api/topology?${qs(params)}`),
+  trace: (requestId) => call('GET', `/api/trace/${encodeURIComponent(requestId)}`),
+  stats: (params) => call('GET', `/api/stats?${qs(params)}`),
+}
+
+// navigator.clipboard only exists on HTTPS/localhost; the demo host may be plain HTTP.
+export async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  if (!ok) throw new Error('copy refused')
 }

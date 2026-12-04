@@ -38,6 +38,11 @@ react(),
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
+      // Local development against admin-api on :8080 (in Docker, Caddy serves both on one origin).
+      proxy: {
+        '/api': process.env.ADMIN_API_URL || 'http://localhost:8080',
+        '/auth': process.env.ADMIN_API_URL || 'http://localhost:8080',
+      },
       // Tool files are separate from application source and must not trigger preview updates.
       watch: {
         ignored: ['**/.figma/**'],
