@@ -1,0 +1,114 @@
+// Alloy pipeline: 4 file sources + Faro receiver -> Loki (plan section 6.1).
+// Loki labels stay low-cardinality: source, component, level (+ stream).
+// Never turn request_id, message or user ids into labels.
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ---- Backend JSON logs (Contract A) ----
+local.file_match "app" {
+  path_targets = [{__path__ = "/var/log/app/app*.json", source = "backend"}]
+}
+
+loki.source.file "app" {
+  targets    = local.file_match.app.targets
+  forward_to = [loki.process.app.receiver]
+}
+
+loki.process "app" {
+  stage.json {
+    expressions = {level = "level", component = "component", ts = "timestamp"}
+  }
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+  stage.labels {
+    values = {level = "", component = ""}
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---- Backend stderr (crashes before the logger exists) ----
+local.file_match "stderr" {
+  path_targets = [{__path__ = "/var/log/app/stderr.log", source = "backend", component = "api", stream = "stderr"}]
+}
+
+loki.source.file "stderr" {
+  targets    = local.file_match.stderr.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---- App PostgreSQL jsonlog ----
+local.file_match "pg" {
+  path_targets = [{__path__ = "/var/log/postgresql/*.json", source = "database", component = "postgres"}]
+}
+
+loki.source.file "pg" {
+  targets    = local.file_match.pg.targets
+  forward_to = [loki.process.pg.receiver]
+}
+
+loki.process "pg" {
+  stage.json {
+    expressions = {level = "error_severity", ts = "timestamp"}
+  }
+  // Postgres format: 2026-12-03 15:45:12.123 UTC. On a parse failure Loki keeps
+  // the ingestion time; the ingestor reads the real timestamp from the line.
+  stage.timestamp {
+    source = "ts"
+    format = "2006-01-02 15:04:05.000 MST"
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---- Web server access log (Caddy; add nginx the same way if the project has one) ----
+local.file_match "web" {
+  path_targets = [{__path__ = "/var/log/caddy/access.log", source = "webserver", component = "webserver"}]
+}
+
+loki.source.file "web" {
+  targets    = local.file_match.web.targets
+  forward_to = [loki.process.web.receiver]
+}
+
+loki.process "web" {
+  stage.json {
+    expressions = {ts = "ts"}
+  }
+  // Caddy writes ts as unix seconds with a fraction.
+  stage.timestamp {
+    source = "ts"
+    format = "Unix"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+// ---- Browser (Faro) ----
+// listen_address MUST be 0.0.0.0 in a container or nothing arrives.
+// Events come through Caddy (/collect), so they are same-origin; the origin
+// list only matters when the UI runs on the Vite dev server.
+faro.receiver "frontend" {
+  server {
+    listen_address       = "0.0.0.0"
+    cors_allowed_origins = [sys.env("DEMO_ORIGIN"), "http://localhost:5173"]
+  }
+
+  // download = false: by default the receiver fetches any URL the client
+  // claims, which is an SSRF risk.
+  sourcemaps {
+    download = false
+  }
+
+  extra_log_labels = {source = "frontend", component = "web"}
+
+  output {
+    logs = [loki.write.local.receiver]
+  }
+}

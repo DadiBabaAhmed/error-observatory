@@ -1,0 +1,37 @@
+# Single public entry point (plan section 6.3).
+# SITE_ADDRESS comes from .env: ":80" for local use, a domain for automatic HTTPS.
+{$SITE_ADDRESS::80} {
+	# JSON access log read by Alloy (source=webserver). Caddy redacts the
+	# Cookie/Authorization header values by default.
+	log {
+		output file /var/log/caddy/access.log {
+			mode 0644
+			roll_size 10MiB
+			roll_keep 3
+		}
+		format json
+	}
+
+	@grafana path /grafana /grafana/*
+	handle @grafana {
+		reverse_proxy grafana:3000
+	}
+
+	@collect path /collect /collect/*
+	handle @collect {
+		reverse_proxy alloy:12347
+	}
+
+	# General project (P2): frontend + API + /debug fault injection.
+	# The prefix is stripped, so the app itself serves /, /api/*, /debug/*.
+	@app path /app /app/*
+	handle @app {
+		redir /app /app/ 308
+		uri strip_prefix /app
+		reverse_proxy app:3000
+	}
+
+	handle {
+		reverse_proxy admin-api:8080
+	}
+}
